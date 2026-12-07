@@ -231,6 +231,10 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ref-deg{font-size:11px;color:var(--brass-bright);margin-top:1px;}
 
+  .daily-stat{
+    margin-top:10px;text-align:center;font-size:12px;line-height:1.55;
+    color:var(--teal);white-space:pre-line;
+  }
   .countdown{
     margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);
     text-align:center;font-size:12px;color:var(--ink);opacity:.75;
@@ -359,6 +363,7 @@ html{scroll-behavior:smooth;}
       <button class="submit-btn" id="submitBtn">Take Bearing</button>
       <div class="guesses" id="guesses"></div>
       <div class="msg" id="msg"></div>
+      <div class="daily-stat" id="dailyStat" hidden></div>
       <div class="countdown" id="countdown" hidden></div>
     </div>
 
@@ -402,6 +407,7 @@ html{scroll-behavior:smooth;}
       <div class="tries-left" id="triesLeft"></div>
       <div class="guesses" id="triGuesses"></div>
       <div class="msg" id="triMsg"></div>
+      <div class="daily-stat" id="triDailyStat" hidden></div>
       <div class="countdown" id="triCountdown" hidden></div>
     </div>
 
@@ -855,7 +861,7 @@ function pruneLocalDays(){
   try{
     for(let i=localStorage.length-1;i>=0;i--){
       const k = localStorage.key(i);
-      const m = k && k.match(/^bearing:day:\w+:(\d{4}-\d{2}-\d{2})$/);
+      const m = k && k.match(/^bearing:(?:day|reported):\w+:(\d{4}-\d{2}-\d{2})$/);
       if(m && daysBetween(m[1], dayKey) > LOCAL_DAY_KEEP) localStorage.removeItem(k);
     }
   }catch(e){}
@@ -1036,7 +1042,7 @@ async function finishGame(won){
   els.input.disabled = true;
   els.submit.disabled = true;
   els.shareBtn.style.display='inline-block';
-  els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown');
+  els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown'); showDailyStat('iter', 'dailyStat', guesses);
   renderStats();
 }
 
@@ -1056,6 +1062,56 @@ function rankLine(modeGuesses, max){
 }
 function resultMessage(modeGuesses, max, answer){
   return `${rankLine(modeGuesses, max)}\nPort: ${answer.label}`;
+}
+
+// ---- daily "% of sailors solved" stat ----
+function clientId(){
+  let id = lsGet('bearing:cid');
+  if(!id){
+    id = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)+Date.now().toString(36));
+    lsSet('bearing:cid', id);
+  }
+  return id;
+}
+// Send this browser's finished game once, so everyone (guests too) counts toward today's stat.
+async function reportResult(mode, modeGuesses){
+  const key = `bearing:reported:${mode}:${dayKey}`;
+  if(lsGet(key)) return;
+  try{
+    const res = await fetch('/api/result', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ mode, date: dayKey, guesses: modeGuesses.length, won: modeGuesses.some(g=>g.exact), clientId: clientId() })
+    });
+    if(res.ok) lsSet(key, true);
+  }catch(e){}
+}
+function dailyStatText(stats, modeGuesses){
+  const {players, solved, byGuesses} = stats;
+  if(players < 3) return "You're one of the first sailors to finish today's port.";
+  const sailors = `${players.toLocaleString()} sailors`;
+  const lines = [`${Math.round(100*solved/players)}% of ${sailors} found today's port.`];
+  if(modeGuesses.some(g=>g.exact)){
+    const n = modeGuesses.length;
+    let atMost = 0;
+    for(let i=1;i<=n;i++) atMost += byGuesses[i] || 0;
+    const pct = Math.round(100*atMost/players);
+    const pctText = pct <= 25 ? `Only ${pct}%` : `${pct}%`;
+    lines.push(n===1 ? `${pctText} found it on the first try.` : `${pctText} found it in ${n} tries or fewer.`);
+  }
+  return lines.join('\n');
+}
+async function showDailyStat(mode, elId, modeGuesses){
+  const el = document.getElementById(elId);
+  await reportResult(mode, modeGuesses);
+  try{
+    const res = await fetch(`/api/daily-stats?mode=${mode}&date=${dayKey}`);
+    if(!res.ok) return;
+    const stats = await res.json();
+    if(!stats || !stats.players) return;
+    el.textContent = dailyStatText(stats, modeGuesses);
+    el.hidden = false;
+  }catch(e){}
 }
 
 // ---- countdown to the next puzzle (puzzles change at midnight UTC) ----
@@ -1137,7 +1193,7 @@ async function init(){
     if(finished){
       els.input.disabled = true; els.submit.disabled = true;
       els.shareBtn.style.display='inline-block';
-      els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown');
+      els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown'); showDailyStat('iter', 'dailyStat', guesses);
     }
   }
   renderStats();
@@ -1291,7 +1347,7 @@ async function finishTriGame(won){
   triInput.disabled = true;
   document.getElementById('triSubmitBtn').disabled = true;
   document.getElementById('triShareBtn').style.display='inline-block';
-  document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown');
+  document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown'); showDailyStat('tri', 'triDailyStat', triGuesses);
   renderTriStats();
 }
 document.getElementById('triShareBtn').addEventListener('click', ()=>{
@@ -1318,7 +1374,7 @@ async function initTri(){
       triInput.disabled = true;
       document.getElementById('triSubmitBtn').disabled = true;
       document.getElementById('triShareBtn').style.display='inline-block';
-      document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown');
+      document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown'); showDailyStat('tri', 'triDailyStat', triGuesses);
     }
   }
   renderTriStats();

@@ -30,3 +30,15 @@ CREATE TABLE IF NOT EXISTS player_stats (
   last_played_date TEXT,                 -- YYYY-MM-DD (UTC)
   PRIMARY KEY (player_id, mode)
 );
+
+-- One anonymous result per player per puzzle, used for the daily "% solved" stat.
+-- solver_key is "p:<player id>" when signed in, otherwise "c:<random browser id>".
+CREATE TABLE IF NOT EXISTS daily_results (
+  date        TEXT NOT NULL,             -- YYYY-MM-DD (UTC)
+  mode        TEXT NOT NULL,             -- 'iter' or 'tri'
+  solver_key  TEXT NOT NULL,
+  guesses     INTEGER NOT NULL,
+  won         INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,          -- ms since epoch
+  PRIMARY KEY (date, mode, solver_key)
+);
