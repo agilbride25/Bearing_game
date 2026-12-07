@@ -5,11 +5,13 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BEARING — Daily Geography Game</title>
-<meta name="description" content="A daily sailing puzzle. Find the mystery port city using compass headings and distances, or triangulate it from three known ports.">
+<title>BEARING — Daily Geography Puzzle: Find the Mystery Port</title>
+<link rel="canonical" href="https://get-your-bearings.com/">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="A free daily geography puzzle with a sailor's twist. Find the mystery port city using compass headings and distances, or triangulate it from three known ports.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BEARING">
-<meta property="og:title" content="BEARING — Daily Geography Game">
+<meta property="og:title" content="BEARING — Daily Geography Puzzle: Find the Mystery Port">
 <meta property="og:description" content="Find today's mystery port using compass headings and distances. New puzzle every day.">
 <meta property="og:url" content="/">
 <meta property="og:image" content="/og-image.png">
@@ -17,10 +19,28 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="BEARING: a brass compass on a dark navy background">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="BEARING — Daily Geography Game">
+<meta name="twitter:title" content="BEARING — Daily Geography Puzzle: Find the Mystery Port">
 <meta name="twitter:description" content="Find today's mystery port using compass headings and distances. New puzzle every day.">
 <meta name="twitter:image" content="/og-image.png">
 <meta name="theme-color" content="#08202D">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "BEARING",
+  "alternateName": "Get Your Bearings",
+  "url": "https://get-your-bearings.com/",
+  "description": "A free daily geography puzzle. Find the mystery port city using compass headings and distances, or triangulate it from three known ports.",
+  "applicationCategory": "GameApplication",
+  "genre": "Geography puzzle",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires a modern web browser",
+  "isAccessibleForFree": true,
+  "inLanguage": "en",
+  "image": "https://get-your-bearings.com/og-image.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -262,6 +282,31 @@
   opacity:.7;
   white-space:nowrap;
 }
+.howto-link{
+  display:inline-block;margin-top:10px;
+  font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--brass-bright);opacity:.8;text-decoration:none;
+  border-bottom:1px dotted var(--brass);
+}
+.howto-link:hover{opacity:1;}
+.how-to{
+  margin-top:48px;padding-top:22px;
+  border-top:1px solid rgba(200,155,60,0.3);
+  font-size:12.5px;line-height:1.65;color:var(--parchment);
+}
+.how-to h2{
+  font-family:'Fraunces',serif;font-weight:700;font-size:22px;
+  margin:0 0 8px;color:var(--parchment);
+}
+.how-to h3{
+  font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--brass-bright);margin:20px 0 6px;font-weight:600;
+}
+.how-to p{margin:0;opacity:.8;}
+.how-to ul{margin:0;padding-left:18px;opacity:.8;}
+.how-to li{margin:4px 0;}
+.how-to b{color:var(--brass-bright);font-weight:600;}
+html{scroll-behavior:smooth;}
 .unit-btn{
   border:none;background:transparent;
   color:var(--parchment);opacity:.55;
@@ -278,6 +323,7 @@
     <div class="eyebrow">Daily Chart · No. <span id="dayNumber">—</span></div>
     <h1>BEARING</h1>
     <div class="sub">Find the mystery port. Each try reveals the compass<br>heading and distance from your guess to the answer.</div>
+    <a class="howto-link" href="#how-to-play">How to play</a>
   </header>
 
 <div class="mode-tabs">
@@ -366,6 +412,34 @@
 
     <div class="stats" id="triStatsBar"></div>
   </div>
+
+  <section class="how-to" id="how-to-play">
+    <h2>How to play</h2>
+    <p>BEARING is a free daily geography puzzle with a sailor's twist. Every day at midnight UTC a new mystery port city is chosen, the same one for every player. Find it using compass headings and distances.</p>
+
+    <h3>Iterative · 6 tries</h3>
+    <ul>
+      <li>Type any of 306 coastal cities, from Lisbon to Ushuaia, and take a bearing.</li>
+      <li>The compass points from your guess toward the mystery port and shows how far away it is, in kilometres or miles.</li>
+      <li>Follow each heading to steer closer. Land on the port to win.</li>
+    </ul>
+
+    <h3>Triangulate · 4 tries</h3>
+    <ul>
+      <li>Three well-known ports each show the compass heading toward today's mystery port.</li>
+      <li>Picture where those lines cross on the map, then guess. Each guess also shows its own heading and distance.</li>
+      <li>Triangulate has a different port from Iterative every day.</li>
+    </ul>
+
+    <h3>Navigator's notes</h3>
+    <ul>
+      <li><b>Headings are rhumb lines:</b> the constant compass course a sailor would steer, so they look straight on a flat map.</li>
+      <li><b>Distances</b> are the shortest route across the globe.</li>
+      <li><b>Ranks:</b> find the port in one and even Blackbeard is impressed. Run out of tries and it's back to the docks, landlubber.</li>
+      <li><b>Streaks</b> count the days in a row you find the port. Play without an account, or sign in with Google to keep your stats on every device.</li>
+      <li><b>Sharing</b> your result never gives the port away, so post it and challenge your crew.</li>
+    </ul>
+  </section>
 </div>
 
 <div class="toast" id="toast"></div>
