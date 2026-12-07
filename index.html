@@ -211,6 +211,15 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ref-deg{font-size:11px;color:var(--brass-bright);margin-top:1px;}
 
+  .countdown{
+    margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);
+    text-align:center;font-size:12px;color:var(--ink);opacity:.75;
+  }
+  .countdown b{font-variant-numeric:tabular-nums;color:var(--teal);opacity:1;}
+  .link-btn{
+    background:none;border:none;padding:0;cursor:pointer;
+    font:inherit;font-weight:600;color:var(--teal);text-decoration:underline;
+  }
   .tries-left{
     text-align:center;font-size:11px;color:var(--ink);opacity:.55;margin-top:8px;
   }
@@ -304,6 +313,7 @@
       <button class="submit-btn" id="submitBtn">Take Bearing</button>
       <div class="guesses" id="guesses"></div>
       <div class="msg" id="msg"></div>
+      <div class="countdown" id="countdown" hidden></div>
     </div>
 
     <div class="footer-row">
@@ -346,6 +356,7 @@
       <div class="tries-left" id="triesLeft"></div>
       <div class="guesses" id="triGuesses"></div>
       <div class="msg" id="triMsg"></div>
+      <div class="countdown" id="triCountdown" hidden></div>
     </div>
 
     <div class="footer-row">
@@ -951,7 +962,7 @@ async function finishGame(won){
   els.input.disabled = true;
   els.submit.disabled = true;
   els.shareBtn.style.display='inline-block';
-  els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret);
+  els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown');
   renderStats();
 }
 
@@ -965,12 +976,39 @@ const RANKS = [
   "Scraped the hull, but you made landfall."
 ];
 const TRI_RANKS = [0,1,3,5]; // 4-try mode uses ranks 1, 2, 4 and 6
+function rankLine(modeGuesses, max){
+  if(!modeGuesses.some(g=>g.exact)) return 'Stick to the docks... landlubber.';
+  return RANKS[max===RANKS.length ? modeGuesses.length-1 : TRI_RANKS[modeGuesses.length-1]];
+}
 function resultMessage(modeGuesses, max, answer){
-  const won = modeGuesses.some(g=>g.exact);
-  const line = won
-    ? RANKS[max===RANKS.length ? modeGuesses.length-1 : TRI_RANKS[modeGuesses.length-1]]
-    : 'Stick to the docks... landlubber.';
-  return `${line}\nPort: ${answer.label}`;
+  return `${rankLine(modeGuesses, max)}\nPort: ${answer.label}`;
+}
+
+// ---- countdown to the next puzzle (puzzles change at midnight UTC) ----
+function msUntilNextPuzzle(){
+  const now = new Date();
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()+1) - now.getTime();
+}
+function tickCountdowns(){
+  const ms = msUntilNextPuzzle();
+  document.querySelectorAll('.countdown:not([hidden])').forEach(el=>{
+    if(todayKey() !== dayKey){
+      el.innerHTML = 'A new port awaits. <button class="link-btn" type="button">Set sail</button>';
+      el.querySelector('button').onclick = ()=>location.reload();
+      return;
+    }
+    const t = Math.max(0, Math.floor(ms/1000));
+    const hh = String(Math.floor(t/3600)).padStart(2,'0');
+    const mm = String(Math.floor(t%3600/60)).padStart(2,'0');
+    const ss = String(t%60).padStart(2,'0');
+    el.innerHTML = `Next port in <b>${hh}:${mm}:${ss}</b>`;
+  });
+}
+let countdownTimer = null;
+function showCountdown(id){
+  document.getElementById(id).hidden = false;
+  tickCountdowns();
+  if(!countdownTimer) countdownTimer = setInterval(tickCountdowns, 1000);
 }
 
 // ---- sharing ----
@@ -997,7 +1035,7 @@ async function shareResult(text){
 els.shareBtn.addEventListener('click', ()=>{
   const n = dayNumber(dayKey);
   const rows = guesses.map(shareRow);
-  const text = `🧭 BEARING #${n} ${guesses.some(g=>g.exact)?guesses.length:'X'}/${MAX_GUESSES}\n${rows.join('\n')}\n${shareUrl()}`;
+  const text = `🧭 BEARING #${n} ${guesses.some(g=>g.exact)?guesses.length:'X'}/${MAX_GUESSES}\n🏴‍☠️ ${rankLine(guesses, MAX_GUESSES)}\n${rows.join('\n')}\n${shareUrl()}`;
   shareResult(text);
 });
 els.statsBtn.addEventListener('click', renderStats);
@@ -1025,7 +1063,7 @@ async function init(){
     if(finished){
       els.input.disabled = true; els.submit.disabled = true;
       els.shareBtn.style.display='inline-block';
-      els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret);
+      els.msg.textContent = resultMessage(guesses, MAX_GUESSES, secret); showCountdown('countdown');
     }
   }
   renderStats();
@@ -1179,13 +1217,13 @@ async function finishTriGame(won){
   triInput.disabled = true;
   document.getElementById('triSubmitBtn').disabled = true;
   document.getElementById('triShareBtn').style.display='inline-block';
-  document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret);
+  document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown');
   renderTriStats();
 }
 document.getElementById('triShareBtn').addEventListener('click', ()=>{
   const n = dayNumber(dayKey);
   const rows = triGuesses.map(shareRow);
-  const text = `🧭 BEARING Triangulate #${n} ${triGuesses.some(g=>g.exact)?triGuesses.length:'X'}/${MAX_TRI_GUESSES}\n${rows.join('\n')}\n${shareUrl()}`;
+  const text = `🧭 BEARING Triangulate #${n} ${triGuesses.some(g=>g.exact)?triGuesses.length:'X'}/${MAX_TRI_GUESSES}\n🏴‍☠️ ${rankLine(triGuesses, MAX_TRI_GUESSES)}\n${rows.join('\n')}\n${shareUrl()}`;
   shareResult(text);
 });
 document.getElementById('triStatsBtn').addEventListener('click', renderTriStats);
@@ -1206,7 +1244,7 @@ async function initTri(){
       triInput.disabled = true;
       document.getElementById('triSubmitBtn').disabled = true;
       document.getElementById('triShareBtn').style.display='inline-block';
-      document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret);
+      document.getElementById('triMsg').textContent = resultMessage(triGuesses, MAX_TRI_GUESSES, triSecret); showCountdown('triCountdown');
     }
   }
   renderTriStats();
