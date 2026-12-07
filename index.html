@@ -6,6 +6,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BEARING — Daily Geography Game</title>
+<meta name="description" content="A daily geography puzzle. Find the mystery country using compass headings and distances, or triangulate it from three bearings.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BEARING">
+<meta property="og:title" content="BEARING — Daily Geography Game">
+<meta property="og:description" content="Find today's mystery country using compass headings and distances. New puzzle every day.">
+<meta property="og:url" content="/">
+<meta property="og:image" content="/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BEARING: a brass compass on a dark navy background">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BEARING — Daily Geography Game">
+<meta name="twitter:description" content="Find today's mystery country using compass headings and distances. New puzzle every day.">
+<meta name="twitter:image" content="/og-image.png">
+<meta name="theme-color" content="#08202D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -452,7 +467,13 @@ function handleGoogleLogin(response) {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ credential: response.credential })
-  }).then(() => location.reload());
+  }).then(async res => {
+    if(res.ok){
+      dayKey = dayKey || todayKey();
+      await importGuestProgress();
+    }
+    location.reload();
+  });
 }
 
 let isSignedIn = false;
@@ -543,38 +564,119 @@ function showToast(text){
   setTimeout(()=>els.toast.classList.remove('show'), 1800);
 }
 
-async function loadState(){
-  try{
-    const res = await fetch(`/api/guess?mode=iter&date=${dayKey}`);
-    if(!res.ok) return null;
-    return await res.json();
-  }catch(e){ return null; }
+// ---- persistence: always kept in localStorage, mirrored to the server when signed in ----
+const EMPTY_STATS = {played:0, wins:0, streak:0, maxStreak:0};
+const LOCAL_DAY_KEEP = 14; // days of per-day game state to keep locally
+
+function lsGet(key){
+  try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; }catch(e){ return null; }
 }
-async function saveState(){
+function lsSet(key, val){
+  try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+}
+function daysBetween(a, b){
+  return Math.round((Date.parse(b+'T00:00:00Z') - Date.parse(a+'T00:00:00Z'))/86400000);
+}
+function pruneLocalDays(){
+  try{
+    for(let i=localStorage.length-1;i>=0;i--){
+      const k = localStorage.key(i);
+      const m = k && k.match(/^bearing:day:\w+:(\d{4}-\d{2}-\d{2})$/);
+      if(m && daysBetween(m[1], dayKey) > LOCAL_DAY_KEEP) localStorage.removeItem(k);
+    }
+  }catch(e){}
+}
+
+function loadLocalState(mode){ return lsGet(`bearing:day:${mode}:${dayKey}`); }
+function loadLocalStats(mode){
+  const s = lsGet(`bearing:stats:${mode}`);
+  if(!s) return {...EMPTY_STATS};
+  // a streak only counts if the last win was today or yesterday
+  const live = s.lastPlayed && daysBetween(s.lastPlayed, dayKey) <= 1;
+  return {played:s.played||0, wins:s.wins||0, streak: live ? (s.streak||0) : 0, maxStreak:s.maxStreak||0};
+}
+function recordLocalResult(mode, won){
+  const s = lsGet(`bearing:stats:${mode}`) || {...EMPTY_STATS, lastPlayed:null};
+  if(s.lastPlayed === dayKey) return; // already counted today
+  const consecutive = s.lastPlayed && daysBetween(s.lastPlayed, dayKey) === 1;
+  s.played = (s.played||0) + 1;
+  s.wins = (s.wins||0) + (won?1:0);
+  s.streak = won ? ((consecutive ? (s.streak||0) : 0) + 1) : 0;
+  s.maxStreak = Math.max(s.maxStreak||0, s.streak);
+  s.lastPlayed = dayKey;
+  lsSet(`bearing:stats:${mode}`, s);
+}
+
+async function loadModeState(mode){
+  if(isSignedIn){
+    try{
+      const res = await fetch(`/api/guess?mode=${mode}&date=${dayKey}`);
+      if(res.ok){
+        const data = await res.json();
+        if(data) return data;
+      }
+    }catch(e){}
+  }
+  return loadLocalState(mode);
+}
+async function saveModeState(mode, modeGuesses, modeFinished){
+  const won = modeGuesses.some(g=>g.exact);
+  const prev = loadLocalState(mode);
+  lsSet(`bearing:day:${mode}:${dayKey}`, {guesses: modeGuesses, finished: modeFinished});
+  if(modeFinished && !prev?.finished) recordLocalResult(mode, won);
+  if(!isSignedIn) return;
   try{
     await fetch('/api/guess', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        mode: 'iter',
-        date: dayKey,
-        guesses,
-        finished,
-        won: guesses.some(g=>g.exact)
-      })
+      body: JSON.stringify({ mode, date: dayKey, guesses: modeGuesses, finished: modeFinished, won })
     });
   }catch(e){}
 }
-async function loadStats(){
-  try{
-    const res = await fetch('/api/stats?mode=iter');
-    if(!res.ok) return {played:0, wins:0, streak:0, maxStreak:0};
-    const data = await res.json();
-    return data || {played:0, wins:0, streak:0, maxStreak:0};
-  }catch(e){
-    return {played:0, wins:0, streak:0, maxStreak:0};
+async function loadModeStats(mode){
+  if(isSignedIn){
+    try{
+      const res = await fetch(`/api/stats?mode=${mode}`);
+      if(res.ok){
+        const data = await res.json();
+        if(data) return data;
+      }
+    }catch(e){}
   }
+  return loadLocalStats(mode);
 }
+
+// on sign-in, hand any guest progress to the account
+async function importGuestProgress(){
+  const days = [];
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      const m = k && k.match(/^bearing:day:(\w+):(\d{4}-\d{2}-\d{2})$/);
+      if(m){
+        const st = lsGet(k);
+        if(st && Array.isArray(st.guesses)) days.push({mode:m[1], date:m[2], guesses:st.guesses, finished:!!st.finished});
+      }
+    }
+  }catch(e){}
+  const stats = {};
+  for(const mode of ['iter','tri']){
+    const s = lsGet(`bearing:stats:${mode}`);
+    if(s && s.played) stats[mode] = s;
+  }
+  if(!days.length && !Object.keys(stats).length) return;
+  try{
+    await fetch('/api/import', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({days, stats})
+    });
+  }catch(e){}
+}
+
+async function loadState(){ return loadModeState('iter'); }
+async function saveState(){ return saveModeState('iter', guesses, finished); }
+async function loadStats(){ return loadModeStats('iter'); }
 
 async function renderStats(){
   const s = await loadStats();
@@ -662,15 +764,32 @@ async function finishGame(won){
   renderStats();
 }
 
+// ---- sharing ----
+const ARROWS = ['⬆️','↗️','➡️','↘️','⬇️','↙️','⬅️','↖️'];
+function shareRow(g){
+  if(g.exact) return '🟩🟩🟩🟩🟩 🎯';
+  const closeness = Math.max(0, 5 - Math.floor(g.distKm/2500));
+  return '🟨'.repeat(closeness) + '⬛'.repeat(5-closeness) + ' ' + ARROWS[Math.round(g.bearingDeg/45)%8];
+}
+function shareUrl(){ return location.origin + '/'; }
+async function shareResult(text){
+  const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if(isTouch && navigator.share){
+    try{ await navigator.share({text}); return; }
+    catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  try{
+    await navigator.clipboard.writeText(text);
+    showToast('Copied to clipboard');
+  }catch(e){
+    showToast('Could not copy. Select and copy manually.');
+  }
+}
 els.shareBtn.addEventListener('click', ()=>{
   const n = dayNumber(dayKey);
-  const rows = guesses.map(g=>{
-    if(g.exact) return '🟩🟩🟩🟩🟩';
-    const closeness = Math.max(0, 5 - Math.floor(g.distKm/2500));
-    return '🟨'.repeat(closeness) + '⬛'.repeat(5-closeness);
-  });
-  const text = `BEARING #${n} ${guesses.some(g=>g.exact)?guesses.length:'X'}/${MAX_GUESSES}\n${rows.join('\n')}`;
-  navigator.clipboard?.writeText(text).then(()=>showToast('Copied to clipboard'));
+  const rows = guesses.map(shareRow);
+  const text = `🧭 BEARING #${n} ${guesses.some(g=>g.exact)?guesses.length:'X'}/${MAX_GUESSES}\n${rows.join('\n')}\n${shareUrl()}`;
+  shareResult(text);
 });
 els.statsBtn.addEventListener('click', renderStats);
 
@@ -683,6 +802,7 @@ async function init(){
   secret = [...picked.country, picked.country[0]]; // [name, lat, lon, name]
   dayKey = picked.key;
   els.dayNumber.textContent = dayNumber(dayKey);
+  pruneLocalDays();
 
   const saved = await loadState();
   if(saved){
@@ -765,38 +885,9 @@ function renderRefs(){
   `).join('');
 }
 
-async function loadTriState(){
-  try{
-    const res = await fetch(`/api/guess?mode=tri&date=${dayKey}`);
-    if(!res.ok) return null;
-    return await res.json();
-  }catch(e){ return null; }
-}
-async function saveTriState(){
-  try{
-    await fetch('/api/guess', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        mode: 'tri',
-        date: dayKey,
-        guesses: triGuesses,
-        finished: triFinished,
-        won: triGuesses.some(g=>g.exact)
-      })
-    });
-  }catch(e){}
-}
-async function loadTriStats(){
-  try{
-    const res = await fetch('/api/stats?mode=tri');
-    if(!res.ok) return {played:0, wins:0, streak:0, maxStreak:0};
-    const data = await res.json();
-    return data || {played:0, wins:0, streak:0, maxStreak:0};
-  }catch(e){
-    return {played:0, wins:0, streak:0, maxStreak:0};
-  }
-}
+async function loadTriState(){ return loadModeState('tri'); }
+async function saveTriState(){ return saveModeState('tri', triGuesses, triFinished); }
+async function loadTriStats(){ return loadModeStats('tri'); }
 async function renderTriStats(){
   const s = await loadTriStats();
   document.getElementById('triStatsBar').innerHTML = `
@@ -876,20 +967,15 @@ async function finishTriGame(won){
   document.getElementById('triSubmitBtn').disabled = true;
   document.getElementById('triShareBtn').style.display='inline-block';
   document.getElementById('triMsg').textContent = won
-    ? `Triangulated in ${triGuesses.length} guess${triGuesses.length>1?'es':''}: ${secret[3]}.`
-    : `Out of tries. The answer was ${secret[3]}.`;
+    ? `Triangulated in ${triGuesses.length} guess${triGuesses.length>1?'es':''}: ${triSecret[3]}.`
+    : `Out of tries. The answer was ${triSecret[3]}.`;
   renderTriStats();
 }
-// test comment
 document.getElementById('triShareBtn').addEventListener('click', ()=>{
   const n = dayNumber(dayKey);
-  const rows = triGuesses.map(g=>{
-    if(g.exact) return '🟩🟩🟩🟩🟩';
-    const closeness = Math.max(0, 5 - Math.floor(g.distKm/2500));
-    return '🟨'.repeat(closeness) + '⬛'.repeat(5-closeness);
-  });
-  const text = `BEARING (Triangulate) #${n} ${triGuesses.some(g=>g.exact)?triGuesses.length:'X'}/${MAX_TRI_GUESSES}\n${rows.join('\n')}`;
-  navigator.clipboard?.writeText(text).then(()=>showToast('Copied to clipboard'));
+  const rows = triGuesses.map(shareRow);
+  const text = `🧭 BEARING Triangulate #${n} ${triGuesses.some(g=>g.exact)?triGuesses.length:'X'}/${MAX_TRI_GUESSES}\n${rows.join('\n')}\n${shareUrl()}`;
+  shareResult(text);
 });
 document.getElementById('triStatsBtn').addEventListener('click', renderTriStats);
 
@@ -912,8 +998,8 @@ async function initTri(){
       document.getElementById('triSubmitBtn').disabled = true;
       document.getElementById('triShareBtn').style.display='inline-block';
       document.getElementById('triMsg').textContent = triGuesses.some(g=>g.exact)
-        ? `Triangulated in ${triGuesses.length} guess${triGuesses.length>1?'es':''}: ${secret[3]}.`
-        : `Out of tries. The answer was ${secret[3]}.`;
+        ? `Triangulated in ${triGuesses.length} guess${triGuesses.length>1?'es':''}: ${triSecret[3]}.`
+        : `Out of tries. The answer was ${triSecret[3]}.`;
     }
   }
   renderTriStats();
