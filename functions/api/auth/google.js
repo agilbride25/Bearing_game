@@ -1,7 +1,7 @@
 import { jwtVerify, createRemoteJWKSet } from 'jose';
 
 const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
-const CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
+const CLIENT_ID = '47080015432-p9h6lmsfjt2hs73rcpob9qe596jk6rp9.apps.googleusercontent.com';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
