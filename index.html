@@ -326,7 +326,7 @@ html{scroll-behavior:smooth;}
   <header>
     <div class="eyebrow">Daily Chart · No. <span id="dayNumber">—</span></div>
     <h1>BEARING</h1>
-    <div class="sub">Find the mystery port. Each try reveals the compass<br>heading and distance from your guess to the answer.</div>
+    <div class="sub">Find the mystery port. Each try reveals the compass heading and distance from your guess to the answer.</div>
     <a class="howto-link" href="#how-to-play">How to play</a>
   </header>
 
@@ -395,7 +395,7 @@ html{scroll-behavior:smooth;}
 </div>
 
   <div id="triMode" style="display:none;">
-    <div class="sub" style="margin-bottom:14px;">Three known ports point to the mystery port.<br>Triangulate the answer — you get <span id="triMaxLabel">4</span> tries.</div>
+    <div class="sub" style="margin-bottom:14px;">Three known ports point to the mystery port. Triangulate the answer — you get <span id="triMaxLabel">4</span> tries.</div>
     <div class="refs-grid" id="refsGrid"></div>
 
     <div class="card">
@@ -440,6 +440,7 @@ html{scroll-behavior:smooth;}
     <ul>
       <li><b>Headings are rhumb lines:</b> the constant compass course a sailor would steer, so they look straight on a flat map.</li>
       <li><b>Distances</b> are the shortest route across the globe.</li>
+      <li><b>The far side:</b> headings take the shorter way round the globe, so a port on the far side of the world can point east or west.</li>
       <li><b>Ranks:</b> find the port in one and even Blackbeard is impressed. Run out of tries and it's back to the docks, landlubber.</li>
       <li><b>Streaks</b> count the days in a row you find the port. Play without an account, or sign in with Google to keep your stats on every device.</li>
       <li><b>Sharing</b> your result never gives the port away, so post it and challenge your crew.</li>
@@ -1210,7 +1211,11 @@ const REFERENCE_POOL = [
   "Anchorage, United States","Shanghai, China","Auckland, New Zealand","Istanbul, Turkey",
   "Panama City, Panama"
 ];
-const MIN_REF_KM = 500; // a clue port this close to the answer gives a useless heading
+const MIN_REF_KM = 500;     // a clue port this close to the answer gives a useless heading
+const MAX_REF_LON = 135;    // beyond this, "the shorter way round" is nearly a coin flip between east and west
+const MIN_REF_SPREAD = 30;  // clue headings at least this far apart, so the lines cross clearly
+function lonGap(a,b){ return Math.abs(((b-a)%360+540)%360-180); }
+function headingGap(a,b){ const d=Math.abs(a-b)%360; return Math.min(d, 360-d); }
 const MAX_TRI_GUESSES = 4;
 let triSecret;
 let triRefs = [];        // [{port, deg}, ...]
@@ -1232,12 +1237,23 @@ document.querySelectorAll('.mode-tab').forEach(btn=>{
 function pickReferences(key, answer){
   const rng = mulberry32(seedFromString(key+'::refs'));
   const pool = REFERENCE_POOL.map(l=>PORT_BY_LABEL.get(l))
-    .filter(p=>p && p.label!==answer.label && haversineKm(p.lat,p.lon,answer.lat,answer.lon) >= MIN_REF_KM);
+    .filter(p=>p && p.label!==answer.label
+      && haversineKm(p.lat,p.lon,answer.lat,answer.lon) >= MIN_REF_KM
+      && lonGap(p.lon, answer.lon) <= MAX_REF_LON);
   // shuffle (Fisher-Yates with seeded rng)
   const arr = [...pool];
   for(let i=arr.length-1;i>0;i--){
     const j = Math.floor(rng()*(i+1));
     [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  // take clues in shuffled order, skipping any that point almost the same way as one already chosen
+  for(const spread of [MIN_REF_SPREAD, MIN_REF_SPREAD/2, 0]){
+    const picked = [];
+    for(const p of arr){
+      const h = bearing(p.lat, p.lon, answer.lat, answer.lon);
+      if(picked.every(q=>headingGap(q.h, h) >= spread)) picked.push({p, h});
+      if(picked.length === 3) return picked.map(x=>x.p);
+    }
   }
   return arr.slice(0,3);
 }
